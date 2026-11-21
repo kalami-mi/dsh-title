@@ -24,15 +24,20 @@ Harness 自带的标题只取**第一条消息**的前几个词，聊着聊着�
 
 ## 安装
 
-要求：DeepSeek Harness 桌面端（已在 `0.2.0-rc.2` 上验证，见[兼容性](docs/使用与边界.md#兼容性与验证范围)）。
+要求：DeepSeek Harness 桌面端（已在 macOS 的 `0.2.2-rc.5` 上验证，见[兼容性](docs/使用与边界.md#兼容性与验证范围)）。
 
 1. 生成干净的安装目录（不含开发用的 `node_modules`）：
 
-   ```powershell
+   ```sh
    node scripts/pack.mjs
    ```
 
-   会得到 `dist\oil-dsh-title`，并打印它的绝对路径。
+   会得到 `dist/oil-dsh-title`，并打印它的绝对路径。本机没有 node 时用桌面端自带的那个：
+
+   ```sh
+   NODE="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node"
+   "$NODE" scripts/pack.mjs
+   ```
 
 2. 打开 Harness 桌面端，侧边栏进入 **插件（Plugins）**，选择安装，粘贴上一步打印的**绝对路径**，安装并启用。
 3. 等提示应用完成（热重载开启时立即生效，否则重启桌面端）。
@@ -62,15 +67,15 @@ Harness 自带的标题只取**第一条消息**的前几个词，聊着聊着�
 
 ## 开发
 
-```powershell
-python scripts/extract-runtime.py "D:\DeepSeek Harness"   # 把桌面端自带的运行时解到 node_modules，仅测试用
-npm test
+```sh
+python3 scripts/extract-runtime.py "/Applications/DeepSeek Harness.app"   # 把桌面端自带的运行时解到 node_modules，仅测试用
+node --test "test/**/*.test.js"
 ```
 
 测试对着真实的 `cordis`、会话存储、标题服务和命令运行时运行，只把模型换成可编排的假实现。另有一个真实端到端脚本：
 
-```powershell
-node scripts/e2e-real-dsh.mjs
+```sh
+node scripts/e2e-real-dsh.mjs --dsh "/Applications/DeepSeek Harness.app"
 ```
 
 它用桌面端自带的 `dsh` 启动器在隔离的临时目录里安装并运行本插件（模型是本机假服务），不碰你真实的 `~/.dsh`。

@@ -1,8 +1,9 @@
 // 真实端到端验证：用桌面端自带的 dsh 启动器（真实运行时解析、真实 profile 合成、真实智能体循环、
 // 真实会话存储与标题服务、真实 llm-pi-ai 适配器）跑本插件，只把模型换成本机的假 OpenAI 兼容服务。
 //
-//   node scripts/e2e-real-dsh.mjs [--dsh "D:\DeepSeek Harness"] [--keep]
+//   node scripts/e2e-real-dsh.mjs [--dsh "/Applications/DeepSeek Harness.app"] [--keep]
 //
+// --dsh 指桌面端安装目录：macOS 是 xxx.app 本身，Windows 是程序目录。
 // 全程在临时目录里：独立的 DSH_HOME、独立的数据目录，不碰你真实的 ~/.dsh。
 // 首次运行会把桌面端的 app.asar 解开（约 1.2 万个文件，几十秒），缓存在临时目录里，之后复用。
 import { spawn, spawnSync } from 'node:child_process'
@@ -15,7 +16,8 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
 const flag = (name) => argv.indexOf(name)
-const dshApp = flag('--dsh') >= 0 ? argv[flag('--dsh') + 1] : process.env.DSH_APP ?? 'D:\\DeepSeek Harness'
+const defaultApp = process.platform === 'darwin' ? '/Applications/DeepSeek Harness.app' : 'D:\\DeepSeek Harness'
+const dshApp = flag('--dsh') >= 0 ? argv[flag('--dsh') + 1] : process.env.DSH_APP ?? defaultApp
 const keep = flag('--keep') >= 0
 const work = join(tmpdir(), 'oil-dsh-title-e2e')
 const runtime = join(work, 'runtime', 'dsh')
@@ -23,6 +25,39 @@ const home = join(work, 'home')
 const dataDir = join(work, 'data')
 const pkgOut = join(work, 'pkg')
 const dshBin = join(runtime, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
+
+/** macOS 的 asar 在 Contents/Resources，Windows 在 resources。 */
+const Resources = (() => {
+  const mac = join(dshApp, 'Contents', 'Resources')
+  if (existsSync(join(mac, 'app.asar'))) return mac
+  const win = join(dshApp, 'resources')
+  if (existsSync(join(win, 'app.asar'))) return win
+  throw new Error(`找不到 app.asar：${dshApp}\n--dsh 要指向 DeepSeek Harness 的安装目录（macOS 是 xxx.app 本身）`)
+})()
+
+/** 桌面端版本：macOS 读 Info.plist，Windows 读 version 文件。 */
+function appVersion() {
+  const plist = join(dshApp, 'Contents', 'Info.plist')
+  if (existsSync(plist)) {
+    const match = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/.exec(readFileSync(plist, 'utf8'))
+    if (match) return match[1].trim()
+  }
+  const file = join(dshApp, 'version')
+  if (existsSync(file)) return readFileSync(file, 'utf8').trim()
+  throw new Error(`读不到桌面端版本：${dshApp}`)
+}
+
+/** pnpm 入口：macOS 在 primary-runtime 下，Windows 在 runtime/pnpm 下。 */
+function pnpmEntry() {
+  const candidates = [
+    join(Resources, 'runtime', 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'),
+    join(Resources, 'runtime', 'pnpm', 'bin', 'pnpm.mjs'),
+    join(Resources, 'runtime', 'pnpm', 'bin', 'pnpm.cjs'),
+  ]
+  const found = candidates.find((path) => existsSync(path))
+  if (!found) throw new Error(`找不到桌面端自带的 pnpm，试过：\n${candidates.join('\n')}`)
+  return found
+}
 
 const failures = []
 const check = (ok, label, detail = '') => {
@@ -34,10 +69,10 @@ const step = (text) => console.log(`\n▶ ${text}`)
 // ---------------------------------------------------------------- 1. 解出桌面端运行时
 function extractRuntime() {
   const marker = join(work, 'runtime', '.done')
-  const version = readFileSync(join(dshApp, 'version'), 'utf8').trim()
+  const version = appVersion()
   if (existsSync(marker) && readFileSync(marker, 'utf8') === version) return console.log('  复用已解出的运行时', version)
   rmSync(join(work, 'runtime'), { recursive: true, force: true })
-  const asar = readFileSync(join(dshApp, 'resources', 'app.asar'))
+  const asar = readFileSync(join(Resources, 'app.asar'))
   const headerLength = asar.readUInt32LE(12)
   const header = JSON.parse(asar.subarray(16, 16 + headerLength).toString('utf8'))
   const base = 16 + headerLength
@@ -55,7 +90,7 @@ function extractRuntime() {
     }
   }
   walk(header, '')
-  cpSync(join(dshApp, 'resources', 'app.asar.unpacked', 'dsh', 'node_modules'), join(runtime, 'node_modules'), { recursive: true })
+  cpSync(join(Resources, 'app.asar.unpacked', 'dsh', 'node_modules'), join(runtime, 'node_modules'), { recursive: true })
   writeFileSync(marker, version)
   console.log(`  已解出 ${count} 个文件（桌面端 ${version}）`)
 }
@@ -119,9 +154,9 @@ async function main() {
   sh([join(root, 'scripts', 'pack.mjs'), '--out', pkgOut], process.env, 'pack')
   const shim = join(work, 'shim')
   mkdirSync(shim, { recursive: true })
-  const pnpmEntry = join(dshApp, 'resources', 'runtime', 'pnpm', 'bin', 'pnpm.mjs')
-  writeFileSync(join(shim, 'pnpm.cmd'), `@echo off\r\nnode "${pnpmEntry}" %*\r\n`)
-  writeFileSync(join(shim, 'pnpm'), `#!/bin/sh\nexec node "${pnpmEntry}" "$@"\n`, { mode: 0o755 })
+  const pnpmBin = pnpmEntry()
+  writeFileSync(join(shim, 'pnpm.cmd'), `@echo off\r\nnode "${pnpmBin}" %*\r\n`)
+  writeFileSync(join(shim, 'pnpm'), `#!/bin/sh\nexec node "${pnpmBin}" "$@"\n`, { mode: 0o755 })
   const env = { ...process.env, PATH: `${shim}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH}`, DSH_HOME: home, FAKE_KEY: 'x', OIL_DSH_TITLE_DATA: dataDir }
   sh([dshBin, '--profile', 'e2e', '--from-default-profile', 'sdk', '--dump-default-config'], env, '创建 profile')
   sh([dshBin, 'plugin', '--profile', 'e2e', 'add', join(pkgOut, 'oil-dsh-title')], env, '安装插件')
