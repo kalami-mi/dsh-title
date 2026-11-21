@@ -374,6 +374,65 @@ describe('模型输出不合规', () => {
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
     assert.equal(titleOf(rig, session).title, '🧩 邮箱注册｜验证码修复')
   })
+
+  test('超出宿主字节预算：追问一次；模型仍不缩短时按结构收短，而不是让宿主硬截成「｜修」', async () => {
+    const rig = await make()
+    const session = rig.newSession()
+    const tooLong = '🧩 邮箱注册与短信双通道验证码过期时间重发节流逻辑｜修复验证码过期时间计算并补充边界测试'
+    // 两次都给同一个超预算标题：第二次走 fitTitle 兜底。
+    rig.llm.reply(decision('rename', tooLong), decision('rename', tooLong), decision('rename', '🧩 不该被请求的第三次｜x'))
+    await rig.runTurn(session, '修复邮箱注册验证码')
+    await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
+
+    const title = titleOf(rig, session).title
+    // 关键断言：宿主存下来的就是插件给的完整标题，字节数在预算内，没有被宿主截断。
+    assert.ok(Buffer.byteLength(title, 'utf8') <= 80, `${Buffer.byteLength(title, 'utf8')}B: ${title}`)
+    assert.equal(rig.llm.calls.length, 2)
+    // 第二次请求里带着字节口径的纠正说明，而不是旧的「48 个字符」。
+    assert.ok(rig.llm.calls[1].text.includes('字节'), rig.llm.calls[1].text.slice(-200))
+    assert.ok(!rig.llm.calls[1].text.includes('48 个字符'))
+    // 目标没有被截成一个字。
+    assert.ok([...title.split('｜')[1]].length >= 2, title)
+  })
+
+  test('超预算标题收短后，插件记的基线与宿主存的标题一致，不会因「账实不符」反复重判', async () => {
+    const rig = await make()
+    const session = rig.newSession()
+    const tooLong = '🧩 插件发布准备｜检查桌面端安装路径与文档示例并补充 macOS 命令说明与验证记录收尾'
+    rig.llm.reply(decision('rename', tooLong), decision('rename', tooLong))
+    await rig.runTurn(session, '帮我写插件发布文档并检查安装路径')
+    await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
+    const stored = titleOf(rig, session).title
+
+    // 这是 bug 的核心：旧实现把模型原文（117 字节）写进 state，而宿主只存 80 字节，
+    // 于是 baselineOk 永远为 false，第二轮的「内容没变」短路失效。
+    const state = JSON.parse(readFileSync(join(rig.dataDir, 'sessions', 'session-1.json'), 'utf8'))
+    assert.equal(state.title, stored, '状态基线必须与宿主标题逐字节一致')
+    assert.ok(Buffer.byteLength(state.title, 'utf8') <= 80)
+
+    // 没有新事件时再刷新：命中 unchanged，零调用。
+    const callsBefore = rig.llm.calls.length
+    const outcome = await rig.ctx.sessionTitle.refresh(session).then(() => 'ok', (error) => error.status)
+    assert.equal(outcome, 'unchanged')
+    assert.equal(rig.llm.calls.length, callsBefore)
+  })
+
+  test('超预算标题不再让纯确认过滤器失效', async () => {
+    const rig = await make()
+    const session = rig.newSession()
+    const tooLong = '🧩 插件发布准备｜检查桌面端安装路径与文档示例并补充 macOS 命令说明与验证记录收尾'
+    rig.llm.reply(decision('rename', tooLong), decision('rename', tooLong), decision('keep', '🧩 插件发布准备｜检查安装路径'))
+    await rig.runTurn(session, '帮我写插件发布文档并检查安装路径')
+    await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
+    const baselineCalls = rig.llm.calls.length
+
+    await rig.runTurn(session, '好的')
+    await rig.runTurn(session, '收到！')
+    await settle(20)
+    assert.equal(rig.llm.calls.length, baselineCalls, '两轮纯确认不应调用模型')
+    const statuses = logOf(rig).map((entry) => entry.status)
+    assert.deepEqual(statuses.slice(-2), ['confirmation_skipped', 'confirmation_skipped'])
+  })
 })
 
 describe('故障：保留原标题，不影响对话', () => {
