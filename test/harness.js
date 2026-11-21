@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { AssistantStreamAccumulator, BlockAssembler, createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionStore } from '@deepseek-ai/dsh-session'
+import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
 import { SessionTitleService } from '@deepseek-ai/dsh-session-title'
 import * as commandsModule from '@deepseek-ai/dsh-commands'
@@ -74,6 +75,7 @@ export async function createRig({ pluginConfig = { ...ROUTE }, mountPlugin = tru
   ctx.on('internal/warning', () => {})
   ctx.plugin(SessionProjectionRegistry)
   ctx.plugin(SessionStore)
+  ctx.plugin(AgentRegistry)
   ctx.plugin(SessionTitleService, { fallbackMaxWords: 5, fallbackMaxBytes: 40, maxTitleBytes: 80 })
   ctx.plugin(FakeLlm)
   if (withCommands) ctx.plugin(commandsModule.default ?? commandsModule.CommandRuntime)
