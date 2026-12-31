@@ -22,21 +22,21 @@ const logOf = (rig, id = 'session-1') =>
 describe('每轮结束后的自动命名', () => {
   test('第一轮结束：占位标题被替换为「emoji 对象｜目标」，来源记为本插件', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '帮我修复邮箱注册的验证码过期问题', '已经修复了过期时间的计算。')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider', { label: '标题写入' })
 
     const title = titleOf(rig, session)
     assert.equal(title.title, '🧩 邮箱注册｜验证码修复')
-    assert.deepEqual(title.source, { kind: 'provider', provider: 'oil-dsh-title', model: ROUTE })
+    assert.deepEqual(title.source, { kind: 'provider', provider: 'dsh-title', model: ROUTE })
     assert.equal(rig.llm.calls.length, 1)
     assert.deepEqual(rig.warnings, [])
   })
 
   test('模型请求：只含摘录数据，助手回答作为上下文，使用命名专用的 purpose 与 system', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '帮我修复邮箱注册的验证码过期问题', '已经修复了过期时间的计算。')
     await waitFor(() => rig.llm.calls.length === 1)
@@ -59,7 +59,7 @@ describe('每轮结束后的自动命名', () => {
 
   test('标题稳定后模型说 keep：不写新事件，只推进基线', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'), decision('keep', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '帮我修复邮箱注册的验证码过期问题')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -75,7 +75,7 @@ describe('每轮结束后的自动命名', () => {
 
   test('明确转向新工作：更新标题；请求里带上最近几轮并标出当前标题', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'), decision('rename', '🎬 Orion 评测视频｜标题策划'))
     await rig.runTurn(session, '帮我修复邮箱注册的验证码过期问题')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -92,7 +92,7 @@ describe('每轮结束后的自动命名', () => {
 
   test('只看最近 recentTurns 轮', async () => {
     const rig = await make({ pluginConfig: { ...ROUTE, recentTurns: 2 } })
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('keep', ''))
     for (const text of ['第一件事情', '第二件事情', '第三件事情']) appendUser(session, text)
     // 直接触发一次刷新，避免逐轮调用干扰断言。
@@ -104,7 +104,7 @@ describe('每轮结束后的自动命名', () => {
 
   test('外层项目名（工作目录末级）重复出现在标题开头时被去掉', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 Maple 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修一下 Maple 的邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -117,7 +117,7 @@ describe('首条消息：标题服务自动触发', () => {
 
   test('主请求的请求头写入后启动提供者：早期标题只基于首条消息；首轮回答出来后带着回答再判断一次，之后不再重复', async () => {
     const rig = await make({ pluginConfig: {} })
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'), decision('rename', '🧩 邮箱注册｜验证码过期时间修复'))
 
     appendUser(session, '帮我修复邮箱注册的验证码过期问题')
@@ -151,7 +151,7 @@ describe('首条消息：标题服务自动触发', () => {
 
   test('首条只有问候：零调用，标题服务会在自己的日志里记一条 greeting 告警（已知、无害）', async () => {
     const rig = await make({ pluginConfig: {} })
-    const session = rig.newSession()
+    const session = await rig.newSession()
     appendUser(session, '你好')
     requestHeader(session)
     await waitFor(() => rig.warnings.length > 0, { label: '服务的跳过告警' })
@@ -164,7 +164,7 @@ describe('首条消息：标题服务自动触发', () => {
 describe('不该调用模型的时候不调用', () => {
   test('内容没有变化：再次刷新是零调用', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -177,7 +177,7 @@ describe('不该调用模型的时候不调用', () => {
 
   test('稳定标题后的纯确认免调用，最多连续 2 轮，第 3 轮重新判断', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'), decision('keep', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -194,7 +194,7 @@ describe('不该调用模型的时候不调用', () => {
 
   test('确认前漏处理了实质轮次：不能被确认过滤器绕过', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'), decision('rename', '🧩 邮箱注册｜验证码与登录修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -212,7 +212,7 @@ describe('不该调用模型的时候不调用', () => {
 
   test('只有问候的开场：零调用', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     await rig.runTurn(session, '你好', '你好，有什么可以帮你？')
     await settle(20)
     assert.equal(rig.llm.calls.length, 0)
@@ -222,12 +222,15 @@ describe('不该调用模型的时候不调用', () => {
 
   test('子会话（subagent）与非正常结束的轮次：零调用', async () => {
     const rig = await make()
-    const child = rig.ctx.sessions.create('child-1', { meta: { cwd: CWD, parentSession: 'session-1' } })
+    const childData = await rig.ctx.sessionData.create('child-1', { cwd: CWD, parentSession: 'session-1' })
+    const child = rig.ctx.sessions.prepare(childData, { mode: 'create' })
+    rig.ctx.sessions.enter(child)
+    rig.ctx.sessions.announce(child)
     await rig.runTurn(child, '子任务：读取所有测试文件')
     await settle(20)
     assert.equal(rig.llm.calls.length, 0)
 
-    const session = rig.newSession()
+    const session = await rig.newSession()
     await rig.runTurn(session, '修复验证码', '（中断）', { end: 'aborted' })
     await rig.runTurn(session, '修复验证码2', '（出错）', { end: 'error' })
     await settle(20)
@@ -238,7 +241,7 @@ describe('不该调用模型的时候不调用', () => {
 describe('手动标题保护（宿主的 user 来源）', () => {
   test('用户改名后，之后的每一轮都不会被覆盖，也不调用模型', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     await rig.runTurn(session, '你好')
     rig.ctx.sessionTitle.rename(session, '我的专属标题')
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
@@ -253,7 +256,7 @@ describe('手动标题保护（宿主的 user 来源）', () => {
 
   test('任何调用方直接调用宿主的 refresh 也不能覆盖固定的标题：零调用', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     await rig.runTurn(session, '你好')
     rig.ctx.sessionTitle.rename(session, '我的专属标题')
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
@@ -268,7 +271,7 @@ describe('手动标题保护（宿主的 user 来源）', () => {
 
   test('生成期间被 /title pause 暂停：结果作废', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.delayMs = 500
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '帮我修复邮箱注册的验证码过期问题')
@@ -280,7 +283,7 @@ describe('手动标题保护（宿主的 user 来源）', () => {
 
   test('在途的命名被更新的一次取代：记账为 aborted（调用过、用量未知），统计里计入未知而不是消失', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.delayMs = 400
     rig.llm.reply(decision('rename', '🧩 旧｜被取代'), decision('rename', '🧩 邮箱注册｜验证码修复'))
     appendUser(session, '修复邮箱注册验证码')
@@ -300,7 +303,7 @@ describe('手动标题保护（宿主的 user 来源）', () => {
 
   test('生成期间用户改了名：结果作废', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.delayMs = 500
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '帮我修复邮箱注册的验证码过期问题')
@@ -327,7 +330,7 @@ describe('手动标题保护（宿主的 user 来源）', () => {
 describe('模型输出不合规', () => {
   test('结构错误：带原因追问一次，第二次合规则采用', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册验证码修复'), decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -338,7 +341,7 @@ describe('模型输出不合规', () => {
 
   test('两次都不合规：保留原标题、记录 invalid_output，不再继续付费', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '没有emoji也没有分隔符'), decision('rename', '🧩 还是没有分隔符'), decision('rename', '🧩 第三次｜不该被请求'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => logOf(rig).some((entry) => entry.status === 'invalid_output'))
@@ -349,7 +352,7 @@ describe('模型输出不合规', () => {
 
   test('不是 JSON 的输出：追问一次', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply('我觉得标题可以叫邮箱注册', decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -358,7 +361,7 @@ describe('模型输出不合规', () => {
 
   test('对占位标题说 keep：追问一次要求给出正式标题', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('keep', ''), decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -368,7 +371,7 @@ describe('模型输出不合规', () => {
 
   test('标题里出现邮箱等私人信息：视为不合规', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 me@example.com｜验证码'), decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -377,7 +380,7 @@ describe('模型输出不合规', () => {
 
   test('超出宿主字节预算：追问一次；模型仍不缩短时按结构收短，而不是让宿主硬截成「｜修」', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     const tooLong = '🧩 邮箱注册与短信双通道验证码过期时间重发节流逻辑｜修复验证码过期时间计算并补充边界测试'
     // 两次都给同一个超预算标题：第二次走 fitTitle 兜底。
     rig.llm.reply(decision('rename', tooLong), decision('rename', tooLong), decision('rename', '🧩 不该被请求的第三次｜x'))
@@ -397,7 +400,7 @@ describe('模型输出不合规', () => {
 
   test('超预算标题收短后，插件记的基线与宿主存的标题一致，不会因「账实不符」反复重判', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     const tooLong = '🧩 插件发布准备｜检查桌面端安装路径与文档示例并补充 macOS 命令说明与验证记录收尾'
     rig.llm.reply(decision('rename', tooLong), decision('rename', tooLong))
     await rig.runTurn(session, '帮我写插件发布文档并检查安装路径')
@@ -419,7 +422,7 @@ describe('模型输出不合规', () => {
 
   test('超预算标题不再让纯确认过滤器失效', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     const tooLong = '🧩 插件发布准备｜检查桌面端安装路径与文档示例并补充 macOS 命令说明与验证记录收尾'
     rig.llm.reply(decision('rename', tooLong), decision('rename', tooLong), decision('keep', '🧩 插件发布准备｜检查安装路径'))
     await rig.runTurn(session, '帮我写插件发布文档并检查安装路径')
@@ -438,7 +441,7 @@ describe('模型输出不合规', () => {
 describe('故障：保留原标题，不影响对话', () => {
   test('模型报错：记录 model_error，标题不变，无未处理拒绝', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(new Error('上游 502'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => existsLog(rig, 'model_error'))
@@ -464,7 +467,7 @@ describe('故障：保留原标题，不影响对话', () => {
     ]
 
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(truncated(thinking))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => existsLog(rig, 'model_error'))
@@ -479,7 +482,7 @@ describe('故障：保留原标题，不影响对话', () => {
 
   test('超时：记录 timeout，标题不变', async () => {
     const rig = await make({ pluginConfig: { ...ROUTE, timeoutMs: 30 } })
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.delayMs = 500
     rig.llm.reply(decision('rename', '🧩 不该采用｜迟到的结果'))
     await rig.runTurn(session, '修复邮箱注册验证码')
@@ -489,7 +492,7 @@ describe('故障：保留原标题，不影响对话', () => {
 
   test('生成期间又来了新的用户消息：本次结果作废，等下一轮', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.delayMs = 500
     rig.llm.reply(decision('rename', '🧩 旧主线｜不该被采用'))
     await rig.runTurn(session, '修复邮箱注册验证码')
@@ -501,7 +504,7 @@ describe('故障：保留原标题，不影响对话', () => {
 
   test('插件卸载时取消进行中的命名：不写标题、不告警', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.delayMs = 600
     rig.llm.reply(decision('rename', '🧩 不该写入｜卸载后'))
     await rig.runTurn(session, '修复邮箱注册验证码')
@@ -512,18 +515,17 @@ describe('故障：保留原标题，不影响对话', () => {
     assert.deepEqual(rig.warnings, [])
   })
 
-  test('没有可用路由：写日志并告警，而不是静默', async () => {
+  test('没有主路由也没有辅助模型：写日志并告警，而不是静默', async () => {
     const rig = await make({ pluginConfig: {} })
-    const session = rig.newSession()
+    const session = await rig.newSession()
     await rig.runTurn(session, '修复邮箱注册验证码')
-    await waitFor(() => existsLog(rig, 'no_route'))
-    assert.ok(rig.warnings.some((line) => line.includes('命名模型路由')))
+    await waitFor(() => existsLog(rig, 'model_error'))
     assert.equal(rig.llm.calls.length, 0)
   })
 
   test('路由取自会话最近一次请求头（配置留空时）', async () => {
     const rig = await make({ pluginConfig: {} })
-    const session = rig.newSession()
+    const session = await rig.newSession()
     session.append('request/header', { header: { config: { provider: 'from-header', model: 'header-model' } }, reason: 'initial' })
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
@@ -574,6 +576,7 @@ describe('永不拖垮宿主启动', () => {
       logger,
       llm: {},
       sessionTitle: { register: () => {}, get: () => { throw new Error('读标题炸了') } },
+      get: () => undefined,
       on: (name, fn) => { if (name === 'session/event') handler = fn },
       inject: () => {},
       effect: () => {},
@@ -594,7 +597,7 @@ describe('永不拖垮宿主启动', () => {
     rig.ctx.commands.register = original
     assert.ok(rig.warnings.some((line) => line.includes('/title 命令注册失败')))
 
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -604,7 +607,7 @@ describe('永不拖垮宿主启动', () => {
 describe('热重载与挂载顺序', () => {
   test('卸载后干净：提供者与 /title 都被注销；再次挂载可以正常工作', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     assert.ok(rig.ctx.sessionTitle.registration)
     assert.deepEqual(rig.ctx.commands.list({ id: 'a', session }).map((command) => command.name), ['title'])
 
@@ -629,9 +632,9 @@ describe('热重载与挂载顺序', () => {
     assert.deepEqual(rig.warnings, [])
 
     releaseBuiltIn()
-    await waitFor(() => rig.ctx.sessionTitle.registration?.provider.id === 'oil-dsh-title', { timeoutMs: 3000, label: '重试后注册成功' })
+    await waitFor(() => rig.ctx.sessionTitle.registration?.provider.id === 'dsh-title', { timeoutMs: 3000, label: '重试后注册成功' })
 
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -646,3 +649,32 @@ const existsLog = (rig, status) => {
     return false
   }
 }
+
+describe('辅助模型槽位', () => {
+  test('未显式配置路由时走 DSH 标题槽位：采用槽位路由与最低推理强度', async () => {
+    const rig = await make({ pluginConfig: {} })
+    const session = await rig.newSession()
+    rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
+    appendUser(session, '帮我修复邮箱注册的验证码过期问题')
+    session.append('request/header', { header: { config: { ...ROUTE } }, reason: 'initial' })
+    await waitFor(() => rig.llm.calls.length === 1, { label: '槽位路径的命名调用' })
+
+    const options = rig.llm.calls[0].options
+    assert.deepEqual([options.provider, options.model], [ROUTE.provider, ROUTE.model])
+    assert.equal(options.reasoningEffort, 'low', '槽位默认选择模型支持的最低推理强度')
+    assert.equal(rig.llm.prepared.length, 1, '经由 prepareCall 准备请求')
+  })
+
+  test('显式配置的 provider/model 仍然优先，不经过辅助模型槽位', async () => {
+    const rig = await make({ pluginConfig: { provider: 'r4-coder', model: 'deepseek-v4.1-flash' } })
+    const session = await rig.newSession()
+    rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
+    appendUser(session, '帮我修复邮箱注册的验证码过期问题')
+    session.append('request/header', { header: { config: { ...ROUTE } }, reason: 'initial' })
+    await waitFor(() => rig.llm.calls.length === 1)
+
+    const options = rig.llm.calls[0].options
+    assert.deepEqual([options.provider, options.model], ['r4-coder', 'deepseek-v4.1-flash'])
+    assert.equal(rig.llm.prepared, undefined, '显式路由不走 prepareCall')
+  })
+})

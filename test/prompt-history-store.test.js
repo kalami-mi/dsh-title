@@ -99,13 +99,13 @@ test('collectTurns：用户消息之前的助手消息被忽略；空输入返�
 
 // ---- 存储 -------------------------------------------------------------------
 
-const tempDir = () => mkdtempSync(join(tmpdir(), 'oil-dsh-title-'))
+const tempDir = () => mkdtempSync(join(tmpdir(), 'dsh-title-'))
 
 test('resolveDataDir：环境变量优先，其次 DSH_HOME，最后主目录', () => {
-  assert.equal(resolveDataDir({ OIL_DSH_TITLE_DATA: 'X:/data' }, 'H'), 'X:/data')
-  assert.equal(resolveDataDir({ DSH_HOME: 'X:/dsh' }, 'H'), join('X:/dsh', 'oil-dsh-title'))
-  assert.equal(resolveDataDir({}, 'H'), join('H', '.dsh', 'oil-dsh-title'))
-  assert.equal(resolveDataDir({ DSH_HOME: '   ' }, 'H'), join('H', '.dsh', 'oil-dsh-title'))
+  assert.equal(resolveDataDir({ DSH_TITLE_DATA: 'X:/data' }, 'H'), 'X:/data')
+  assert.equal(resolveDataDir({ DSH_HOME: 'X:/dsh' }, 'H'), join('X:/dsh', 'dsh-title'))
+  assert.equal(resolveDataDir({}, 'H'), join('H', '.dsh', 'dsh-title'))
+  assert.equal(resolveDataDir({ DSH_HOME: '   ' }, 'H'), join('H', '.dsh', 'dsh-title'))
 })
 
 test('safeName：正常 id 原样，可疑 id 退回哈希', () => {

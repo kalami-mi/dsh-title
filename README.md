@@ -1,4 +1,4 @@
-# oil-dsh-title
+# dsh-title
 
 让 DeepSeek Harness 桌面端的会话标题跟上你正在做的事情。每轮对话结束后，参考最近 3～5 轮内容判断是否更新标题；会话再多，也更容易找到。
 
@@ -32,7 +32,7 @@ Harness 自带的标题只取**第一条消息**的前几个词，聊着聊着�
    node scripts/pack.mjs
    ```
 
-   会得到 `dist/oil-dsh-title`，并打印它的绝对路径。本机没有 node 时用桌面端自带的那个：
+   会得到 `dist/dsh-title`，并打印它的绝对路径。本机没有 node 时用桌面端自带的那个：
 
    ```sh
    NODE="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node"
@@ -45,7 +45,7 @@ Harness 自带的标题只取**第一条消息**的前几个词，聊着聊着�
 
 详细步骤、手动方式与卸载见 [安装与验证](docs/安装与验证.md)。
 
-默认沿用会话正在使用的模型来命名；想固定一个便宜的模型，见 [使用与边界](docs/使用与边界.md#配置)。命名会消耗你当前账号的模型额度。
+默认跟随 DSH 的「会话标题」辅助模型槽位：共享辅助模型（通常是 Flash）+ 模型支持的最低推理强度，可在插件页 **dsh-title** 的设置里换模型或推理等级；也可以用配置里的 `provider`/`model` 显式固定路由（优先于槽位）。命名会消耗你当前账号的模型额度。
 
 ## 日常怎么用
 

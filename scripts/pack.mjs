@@ -1,5 +1,5 @@
 // 生成干净的安装目录：只含 package.json 的 files 字段列出的内容，不带开发用的 node_modules。
-// 默认输出到 dist/oil-dsh-title；可用 --out <目录> 指定父目录（会在其下创建 oil-dsh-title）。
+// 默认输出到 dist/dsh-title；可用 --out <目录> 指定父目录（会在其下创建 dsh-title）。
 // Harness 的插件管理器按绝对路径安装这个目录，安装结果是指向它的链接（pnpm link:），
 // 所以安装后不要移动或删除它；重新打包会原地更新，重启桌面端后生效。
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'

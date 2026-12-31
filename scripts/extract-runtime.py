@@ -56,7 +56,7 @@ def main():
         f.read(12)
         header_len = struct.unpack('<I', f.read(4))[0]
         header = json.loads(f.read(header_len))
-        base = 16 + header_len
+        base = (16 + header_len + 3) & ~3  # 头部按 4 字节对齐
         count = 0
         for path, meta in walk(header):
             if not path.startswith(PREFIXES) or meta.get('unpacked'):

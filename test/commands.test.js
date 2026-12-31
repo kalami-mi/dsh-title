@@ -16,7 +16,7 @@ const titleOf = (rig, session) => rig.ctx.sessionTitle.get(session)
 
 /** 有一轮已完成对话、且已被自动命名的会话。 */
 async function namedSession(rig) {
-  const session = rig.newSession()
+  const session = await rig.newSession()
   rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
   await rig.runTurn(session, '修复邮箱注册验证码', '已修复。')
   await waitFor(() => titleOf(rig, session)?.source.kind === 'provider')
@@ -26,11 +26,11 @@ async function namedSession(rig) {
 describe('/title 命令', () => {
   test('注册成功且出现在命令列表；组合里没有 commands 服务时插件仍可用', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     assert.deepEqual(rig.ctx.commands.list({ id: 'a', session }).map((command) => command.name), ['title'])
 
     const bare = await make({ withCommands: false })
-    const other = bare.newSession()
+    const other = await bare.newSession()
     bare.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await bare.runTurn(other, '修复邮箱注册验证码')
     await waitFor(() => titleOf(bare, other)?.source.kind === 'provider')
@@ -124,7 +124,7 @@ describe('/title 命令', () => {
 
   test('pause / resume：暂停后所有会话零调用；恢复后继续', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     assert.equal((await runCommand(rig, session, '/title pause')).kind, 'success')
 
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
@@ -152,7 +152,7 @@ describe('/title 命令', () => {
 
   test('未知子命令给出用法', async () => {
     const rig = await make()
-    const session = rig.newSession()
+    const session = await rig.newSession()
     const result = await runCommand(rig, session, '/title frobnicate')
     assert.equal(result.kind, 'error')
     assert.ok(result.text.includes('用法：/title'))
@@ -160,7 +160,7 @@ describe('/title 命令', () => {
 
   test('命名使用配置的模型，而不是硬编码', async () => {
     const rig = await make({ pluginConfig: { provider: 'r4-coder', model: 'deepseek-v4.1-flash' } })
-    const session = rig.newSession()
+    const session = await rig.newSession()
     rig.llm.reply(decision('rename', '🧩 邮箱注册｜验证码修复'))
     await rig.runTurn(session, '修复邮箱注册验证码')
     await waitFor(() => rig.llm.calls.length === 1)

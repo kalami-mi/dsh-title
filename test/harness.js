@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { AssistantStreamAccumulator, BlockAssembler, createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionStore } from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import { PersistedSessionDataService } from '@deepseek-ai/dsh-session-data-persisted'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
 import { SessionTitleService } from '@deepseek-ai/dsh-session-title'
@@ -62,17 +63,28 @@ export class FakeLlm extends Service {
   reply(...items) {
     this.script.push(...items)
   }
+
+  /** 模拟 LlmRuntime.prepareCall：套用标题槽位 configure 的推理强度，返回绑定的 stream。 */
+  async prepareCall(config, signal, configure) {
+    signal?.throwIfAborted()
+    const { provider, model, ...controls } = config
+    const modelInfo = { provider, id: model, name: model, reasoning: { efforts: [{ id: 'low' }, { id: 'high' }] } }
+    const proposed = configure ? { ...configure(controls, modelInfo), provider, model } : config
+    this.prepared = [...(this.prepared ?? []), proposed]
+    return { config: proposed, stream: (options) => this.stream(options) }
+  }
 }
 
 export const decision = (action, title, reason = '测试') => JSON.stringify({ action, title, reason })
 
 /** 建一个完整的宿主组合并挂上被测插件。 */
 export async function createRig({ pluginConfig = { ...ROUTE }, mountPlugin = true, withCommands = true } = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'oil-dsh-title-it-'))
-  process.env.OIL_DSH_TITLE_DATA = dataDir
+  const dataDir = mkdtempSync(join(tmpdir(), 'dsh-title-it-'))
+  process.env.DSH_TITLE_DATA = dataDir
   const ctx = new Context()
   const warnings = []
   ctx.on('internal/warning', () => {})
+  ctx.plugin(PersistedSessionDataService)
   ctx.plugin(SessionProjectionRegistry)
   ctx.plugin(SessionStore)
   ctx.plugin(AgentRegistry)
@@ -111,10 +123,14 @@ export async function createRig({ pluginConfig = { ...ROUTE }, mountPlugin = tru
     async dispose() {
       await ctx.stop?.()
       rmSync(dataDir, { recursive: true, force: true })
-      delete process.env.OIL_DSH_TITLE_DATA
+      delete process.env.DSH_TITLE_DATA
     },
-    newSession(id = 'session-1', cwd = CWD) {
-      return ctx.sessions.create(id, { meta: { cwd } })
+    async newSession(id = 'session-1', cwd = CWD) {
+      const data = await ctx.sessionData.create(id, { cwd })
+      const session = ctx.sessions.prepare(data, { mode: 'create' })
+      ctx.sessions.enter(session)
+      ctx.sessions.announce(session)
+      return session
     },
     /** 一整轮：用户消息 → 助手回答 → 轮次正常结束。 */
     async runTurn(session, userText, assistantText = '好的，已处理。', { end = 'completed' } = {}) {

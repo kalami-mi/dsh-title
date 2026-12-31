@@ -22,7 +22,7 @@ const install = (dir) => {
 }
 
 before(() => {
-  profileDir = mkdtempSync(join(tmpdir(), 'oil-dsh-title-profile-'))
+  profileDir = mkdtempSync(join(tmpdir(), 'dsh-title-profile-'))
   writeFileSync(
     join(profileDir, 'package.json'),
     JSON.stringify({
@@ -55,7 +55,7 @@ describe('bundle 装配（真实 profile 装配器）', () => {
   test('兼容性检查通过：对 dsh 运行时版本没有不兼容的对等依赖', () => {
     const bundleManifest = readProfileManifest('test', join(profileDir, 'node_modules', manifest.name))
     assert.equal(evaluatePluginCompatibility(bundleManifest, {}), undefined)
-    assert.match(getDshRuntimeVersion(), /^0\.2\./u)
+    assert.match(getDshRuntimeVersion(), /^0\.4\./u)
   })
 
   test('内置的首条提示标题提供者被关闭，本插件条目被插入，且没有补丁警告', () => {
@@ -65,8 +65,8 @@ describe('bundle 装配（真实 profile 装配器）', () => {
     assert.equal(builtIn.name, '@deepseek-ai/dsh-session-title-first-prompt-llm')
     assert.equal(builtIn.disabled, true)
 
-    const ours = rowById(entries, 'oil-dsh-title')
-    assert.equal(ours.name, 'oil-dsh-title')
+    const ours = rowById(entries, 'dsh-title')
+    assert.equal(ours.name, 'dsh-title')
     assert.notEqual(ours.disabled, true)
     assert.deepEqual(ours.config, {
       provider: '',
@@ -82,23 +82,23 @@ describe('bundle 装配（真实 profile 装配器）', () => {
   test('标题服务本身仍启用；同一组合里只有一个未禁用的标题提供者', () => {
     const { entries } = compose()
     assert.notEqual(rowById(entries, 'session-title').disabled, true)
-    const providers = entries.filter((entry) => /session-title.*(llm|provider)|oil-dsh-title/u.test(`${entry.id} ${entry.name}`) && entry.id !== 'session-title' && entry.disabled !== true)
-    assert.deepEqual(providers.map((entry) => entry.id), ['oil-dsh-title'])
+    const providers = entries.filter((entry) => /session-title.*(llm|provider)|dsh-title/u.test(`${entry.id} ${entry.name}`) && entry.id !== 'session-title' && entry.disabled !== true)
+    assert.deepEqual(providers.map((entry) => entry.id), ['dsh-title'])
   })
 
   test('本插件在组合里排在标题服务之后（服务先于提供者出现）', () => {
     const { entries } = compose()
-    assert.ok(entries.findIndex((entry) => entry.id === 'session-title') < entries.findIndex((entry) => entry.id === 'oil-dsh-title'))
+    assert.ok(entries.findIndex((entry) => entry.id === 'session-title') < entries.findIndex((entry) => entry.id === 'dsh-title'))
   })
 
   test('用户自己的补丁层可以按 id 覆盖配置（整体替换 config，需重述保留的字段）', () => {
-    const { entries } = compose([{ id: 'oil-dsh-title', config: { provider: 'r4-coder', model: 'deepseek-v4.1-flash', recentTurns: 3 } }])
-    assert.deepEqual(rowById(entries, 'oil-dsh-title').config, { provider: 'r4-coder', model: 'deepseek-v4.1-flash', recentTurns: 3 })
+    const { entries } = compose([{ id: 'dsh-title', config: { provider: 'r4-coder', model: 'deepseek-v4.1-flash', recentTurns: 3 } }])
+    assert.deepEqual(rowById(entries, 'dsh-title').config, { provider: 'r4-coder', model: 'deepseek-v4.1-flash', recentTurns: 3 })
   })
 
   test('用户可以用 disabled: true 一键停用本插件；此时应重新启用内置提供者', () => {
-    const { entries } = compose([{ id: 'oil-dsh-title', disabled: true }, { id: 'session-title-llm', disabled: false }])
-    assert.equal(rowById(entries, 'oil-dsh-title').disabled, true)
+    const { entries } = compose([{ id: 'dsh-title', disabled: true }, { id: 'session-title-llm', disabled: false }])
+    assert.equal(rowById(entries, 'dsh-title').disabled, true)
     assert.equal(rowById(entries, 'session-title-llm').disabled, false)
   })
 

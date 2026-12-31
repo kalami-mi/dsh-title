@@ -19,7 +19,7 @@ const flag = (name) => argv.indexOf(name)
 const defaultApp = process.platform === 'darwin' ? '/Applications/DeepSeek Harness.app' : 'D:\\DeepSeek Harness'
 const dshApp = flag('--dsh') >= 0 ? argv[flag('--dsh') + 1] : process.env.DSH_APP ?? defaultApp
 const keep = flag('--keep') >= 0
-const work = join(tmpdir(), 'oil-dsh-title-e2e')
+const work = join(tmpdir(), 'dsh-title-e2e')
 const runtime = join(work, 'runtime', 'dsh')
 const home = join(work, 'home')
 const dataDir = join(work, 'data')
@@ -157,11 +157,11 @@ async function main() {
   const pnpmBin = pnpmEntry()
   writeFileSync(join(shim, 'pnpm.cmd'), `@echo off\r\nnode "${pnpmBin}" %*\r\n`)
   writeFileSync(join(shim, 'pnpm'), `#!/bin/sh\nexec node "${pnpmBin}" "$@"\n`, { mode: 0o755 })
-  const env = { ...process.env, PATH: `${shim}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH}`, DSH_HOME: home, FAKE_KEY: 'x', OIL_DSH_TITLE_DATA: dataDir }
+  const env = { ...process.env, PATH: `${shim}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH}`, DSH_HOME: home, FAKE_KEY: 'x', DSH_TITLE_DATA: dataDir }
   sh([dshBin, '--profile', 'e2e', '--from-default-profile', 'sdk', '--dump-default-config'], env, '创建 profile')
-  sh([dshBin, 'plugin', '--profile', 'e2e', 'add', join(pkgOut, 'oil-dsh-title')], env, '安装插件')
+  sh([dshBin, 'plugin', '--profile', 'e2e', 'add', join(pkgOut, 'dsh-title')], env, '安装插件')
   const manifest = JSON.parse(readFileSync(join(home, 'profiles', 'e2e', 'package.json'), 'utf8'))
-  check(manifest.dsh.profile.bundles.includes('oil-dsh-title'), '插件已被选为组合包', JSON.stringify(manifest.dsh.profile.bundles))
+  check(manifest.dsh.profile.bundles.includes('dsh-title'), '插件已被选为组合包', JSON.stringify(manifest.dsh.profile.bundles))
 
   const server = await startFakeLlm()
   const port = server.address().port
@@ -186,7 +186,7 @@ async function main() {
   step('真实合成：bundle 补丁生效')
   const dump = sh([dshBin, '--profile', 'e2e', '--dump-config'], env, '--dump-config')
   check(/- id: session-title-llm[\s\S]*?disabled: true/u.test(dump), '内置 session-title-llm 被关闭')
-  check(/- id: oil-dsh-title\s+name: oil-dsh-title/u.test(dump), '本插件条目出现在真实组合里')
+  check(/- id: dsh-title\s+name: dsh-title/u.test(dump), '本插件条目出现在真实组合里')
   const schema = spawnSync(process.execPath, [dshBin, '--profile', 'e2e', '--dump-config-schema'], { env, encoding: 'utf8', cwd: root, maxBuffer: 1 << 28 })
   check(schema.status === 0, '真实运行时解析下能导入本插件（--dump-config-schema）', schema.stderr.slice(0, 300))
 
@@ -245,7 +245,7 @@ async function main() {
   const sequence = titleEvents.map((data) => `${data.source.kind}:${data.title}`)
   console.log('  标题序列：', sequence)
   check(titleEvents[0]?.source.kind === 'fallback', '先是宿主的占位标题（取自首条消息）')
-  check(titleEvents.at(-1)?.title === '🎬 Orion 评测视频｜标题策划' && titleEvents.at(-1)?.source.provider === 'oil-dsh-title', '转向新主题后，最终标题由本插件更新为 Orion')
+  check(titleEvents.at(-1)?.title === '🎬 Orion 评测视频｜标题策划' && titleEvents.at(-1)?.source.provider === 'dsh-title', '转向新主题后，最终标题由本插件更新为 Orion')
   check(titleEvents.some((data) => data.title === '🧩 邮箱注册｜验证码过期时间修复'), '首轮结束时带着回答重新判断过一次（早期标题只看过首条消息）')
 
   const titleCalls = modelRequests.filter((request) => request.title)
@@ -258,7 +258,7 @@ async function main() {
   check(titleCalls.length <= 4, `6 轮对话只发了 ${titleCalls.length} 次命名请求（不是每轮一次）`)
   const finalized = ledger.find((entry) => entry.status === 'renamed' && entry.usage)
   check(finalized?.usage?.inputTokens === 800 && finalized.usage.cacheReadTokens === 100, '用量口径：prompt 900 含缓存 100 → 输入 800（未缓存）+ 缓存 100，与宿主一致', JSON.stringify(finalized?.usage))
-  check(!/oil-dsh-title/u.test(stderr), '没有来自本插件的告警', stderr.slice(0, 400))
+  check(!/dsh-title/u.test(stderr), '没有来自本插件的告警', stderr.slice(0, 400))
   const secretish = JSON.stringify(titleCalls.map((request) => request.payload))
   check(!secretish.includes(root.replaceAll('\\', '\\\\')), '发给模型的摘录里没有完整工作目录路径')
 
